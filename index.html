@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Conteggio Pacchi e Guadagno</title>
+<style>
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    max-width: 700px;
+    margin: auto;
+    padding: 20px;
+    background: #f9f9f9;
+    color: #333;
+  }
+  h2 {
+    border-bottom: 2px solid #4CAF50;
+    padding-bottom: 5px;
+  }
+  form > label {
+    display: block;
+    margin: 10px 0 5px;
+  }
+  input, select, button {
+    width: 100%;
+    padding: 8px;
+    box-sizing: border-box;
+    margin-bottom: 10px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+  }
+  button {
+    background-color: #4CAF50;
+    color: white;
+    border: none;
+    cursor: pointer;
+  }
+  button:hover {
+    background-color: #45a049;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 15px;
+  }
+  th, td {
+    border: 1px solid #ddd;
+    padding: 10px;
+    text-align: center;
+  }
+  th {
+    background-color: #4CAF50;
+    color: white;
+  }
+  .btn-cancella {
+    background-color: #f44336;
+    padding: 5px 10px;
+    border: none;
+    color: white;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .btn-cancella:hover {
+    background-color: #d32f2f;
+  }
+  #grafico {
+    margin-top: 30px;
+  }
+</style>
+</head>
+<body>
+
+<h2>Inserisci consegna</h2>
+<form id="formPacchi">
+  <label>Data:</label>
+  <input type="date" id="data" required />
+  
+  <label>Pacchi consegnati:</label>
+  <input type="number" id="pacchi" min="0" required />
+  
+  <label>Hai lavorato?</label>
+  <select id="lavorato" required>
+    <option value="">Seleziona</option>
+    <option value="Sì">Sì</option>
+    <option value="No">No</option>
+  </select>
+  
+  <button type="submit">Aggiungi / Aggiorna</button>
+</form>
+
+<h2>Lista consegne</h2>
+<table id="tabellaDati">
+  <thead>
+    <tr>
+      <th>Data</th>
+      <th>Pacchi</th>
+      <th>Giorno lavorato</th>
+      <th>Guadagno (€)</th>
+      <th>Azioni</th>
+    </tr>
+  </thead>
+  <tbody>
+    <!-- righe dinamiche -->
+  </tbody>
+</table>
+
+<h2>Riepilogo mensile</h2>
+<label>Mese:</label>
+<select id="meseSelezionato">
+  <option value="">Seleziona mese</option>
+  <option value="1">Gennaio</option>
+  <option value="2">Febbraio</option>
+  <option value="3">Marzo</option>
+  <option value="4">Aprile</option>
+  <option value="5">Maggio</option>
+  <option value="6">Giugno</option>
+  <option value="7">Luglio</option>
+  <option value="8">Agosto</option>
+  <option value="9">Settembre</option>
+  <option value="10">Ottobre</option>
+  <option value="11">Novembre</option>
+  <option value="12">Dicembre</option>
+</select>
+
+<label>Anno:</label>
+<select id="annoSelezionato">
+  <!-- Popoliamo con gli ultimi 5 anni -->
+</select>
+
+<table id="riepilogo" style="margin-top:15px; display:none;">
+  <thead>
+    <tr>
+      <th>Mese</th>
+      <th>Pacchi totali</th>
+      <th>Giorni lavorati</th>
+      <th>Guadagno (€)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td id="mese"></td>
+      <td id="pacchiTotali"></td>
+      <td id="giorniLavorati"></td>
+      <td id="guadagno"></td>
+    </tr>
+  </tbody>
+</table>
+
+<canvas id="grafico" width="700" height="350"></canvas>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+  const form = document.getElementById('formPacchi');
+  const tabellaBody = document.querySelector('#tabellaDati tbody');
+  const meseSelect = document.getElementById('meseSelezionato');
+  const annoSelect = document.getElementById('annoSelezionato');
+  const riepilogo = document.getElementById('riepilogo');
+  const meseTd = document.getElementById('mese');
+  const pacchiTotaliTd = document.getElementById('pacchiTotali');
+  const giorniLavoratiTd = document.getElementById('giorniLavorati');
+  const guadagnoTd = document.getElementById('guadagno');
+  const ctx = document.getElementById('grafico').getContext('2d');
+
+  let dati = JSON.parse(localStorage.getItem('datiPacchi')) || [];
+
+  // Popola anni (ultimi 5)
+  const currentYear = new Date().getFullYear();
+  for(let y = currentYear; y >= currentYear - 5; y--) {
+    const option = document.createElement('option');
+    option.value = y;
+    option.textContent = y;
+    annoSelect.appendChild(option);
+  }
+
+  // Salva dati su localStorage
+  function salvaDati() {
+    localStorage.setItem('datiPacchi', JSON.stringify(dati));
+  }
+
+  // Aggiorna tabella dati
+  function aggiornaTabella() {
+    tabellaBody.innerHTML = '';
+    dati.sort((a,b) => new Date(b.data) - new Date(a.data));
+    dati.forEach((d, i) => {
+      const tr = document.createElement('tr');
+
+      const guadagno = d.lavorato === 'Sì' ? 50 : 0;
+
+      tr.innerHTML = `
+        <td>${d.data}</td>
+        <td>${d.pacchi}</td>
+        <td>${d.lavorato}</td>
+        <td>${guadagno} €</td>
+        <td><button class="btn-cancella" data-index="${i}">Cancella</button></td>
+      `;
+
+      tabellaBody.appendChild(tr);
+    });
+
+    // Aggiungi event listener ai bottoni cancella
+    document.querySelectorAll('.btn-cancella').forEach(btn => {
+      btn.addEventListener('click', e => {
+        const idx = parseInt(e.target.getAttribute('data-index'));
+        dati.splice(idx, 1);
+        salvaDati();
+        aggiornaTabella();
+        aggiornaRiepilogo();
+        aggiornaGrafico();
+      });
+    });
+  }
+
+  // Aggiungi o aggiorna voce
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const data = form.data.value;
+    const pacchi = parseInt(form.pacchi.value);
+    const lavorato = form.lavorato.value;
+
+    const index = dati.findIndex(d => d.data === data);
+    if(index !== -1) {
+      dati[index] = {data, pacchi, lavorato};
+    } else {
+      dati.push({data, pacchi, lavorato});
+    }
+    salvaDati();
+    aggiornaTabella();
+    aggiornaRiepilogo();
+    aggiornaGrafico();
+    form.reset();
+  });
+
+  // Aggiorna riepilogo in base a mese e anno selezionati
+  function aggiornaRiepilogo() {
+    const mese = parseInt(meseSelect.value);
+    const anno = parseInt(annoSelect.value);
+
+    if (!mese || !anno) {
+      riepilogo.style.display = 'none';
+      return;
+    }
+
+    const datiFiltrati = dati.filter(d => {
+      const dData = new Date(d.data);
+      return (dData.getMonth() + 1) === mese && dData.getFullYear() === anno;
+    });
+
+    const pacchiTotali = datiFiltrati.reduce((acc, d) => acc + d.pacchi, 0);
+    const giorniLavorati = datiFiltrati.filter(d => d.lavorato === 'Sì').length;
+    const guadagno = giorniLavorati * 50;
+
+    const mesiNomi = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno",
+                      "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"];
+
+    meseTd.textContent = mesiNomi[mese - 1] + " " + anno;
+    pacchiTotaliTd.textContent = pacchiTotali;
+    giorniLavoratiTd.textContent = giorniLavorati;
+    guad
